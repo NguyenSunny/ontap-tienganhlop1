@@ -342,9 +342,15 @@ function saveState(){ try{localStorage.setItem(dataKey, JSON.stringify(state));}
 function clamp(v,min,max){ return Math.max(min, Math.min(max, v)); }
 function rand(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
 function shuffle(arr){ let a=[...arr]; for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+// Âm thanh lần lượt: đọc từ xong mới phát nhạc vui, nhạc đang phát thì chờ xong mới đọc
+let _musicUntil=0,_speakSoonUntil=0;
 function speak(text,rate=0.85){
+  if(!text) return;
+  const now=Date.now(); _speakSoonUntil=Math.max(_speakSoonUntil,now+600);
+  if(now<_musicUntil){ setTimeout(()=>speak(text,rate),_musicUntil-now+60); return; }
   try{ speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang='en-US'; u.rate=rate; speechSynthesis.speak(u);}catch(e){}
 }
+function afterSpeech(fn){const start=Date.now();const tick=()=>{let busy=false;try{busy=speechSynthesis.speaking||speechSynthesis.pending}catch(e){}if((busy||Date.now()<_speakSoonUntil)&&Date.now()-start<3500)return setTimeout(tick,120);fn()};setTimeout(tick,180)}
 const praise=()=>state.name?state.name+' giỏi lắm!':'Giỏi lắm!';
 let sayNow='';
 let attempts=0;
@@ -356,7 +362,8 @@ function note(f,t0,dur,type='triangle',vol=.18,slideTo=null,filter=null){const c
 // Ting nhỏ: mỗi lần chọn đúng một phần
 function sfxGood(){try{note(988,0,.12,'sine',.16);note(1319,.09,.2,'sine',.16)}catch(e){}}
 // Nhạc vui: khi bé làm đúng cả câu / cả bài
-function sfxWin(){try{const m=[[523,0],[659,.1],[784,.2],[1047,.3],[784,.45],[1047,.55],[1319,.68]];m.forEach(([f,t],k)=>{note(f,t,k===m.length-1?.5:.16,'square',.06);note(f,t,k===m.length-1?.55:.18,'triangle',.16)});note(262,0,.3,'triangle',.12);note(392,.45,.5,'triangle',.12);[2093,2637,3136].forEach((f,k)=>note(f,.75+k*.07,.15,'sine',.05))}catch(e){}}
+function sfxWin(){afterSpeech(()=>{_musicUntil=Date.now()+1300;_sfxWin()})}
+function _sfxWin(){try{const m=[[523,0],[659,.1],[784,.2],[1047,.3],[784,.45],[1047,.55],[1319,.68]];m.forEach(([f,t],k)=>{note(f,t,k===m.length-1?.5:.16,'square',.06);note(f,t,k===m.length-1?.55:.18,'triangle',.16)});note(262,0,.3,'triangle',.12);note(392,.45,.5,'triangle',.12);[2093,2637,3136].forEach((f,k)=>note(f,.75+k*.07,.15,'sine',.05))}catch(e){}}
 // "Ồ ô": khi bé làm sai
 function sfxOops(){try{note(440,0,.2,'sawtooth',.14,415,1100);note(330,.24,.38,'sawtooth',.14,294,900)}catch(e){}}
 function tone(ok=true){ ok ? sfxGood() : sfxOops(); }
@@ -930,7 +937,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
  const w=allWords.find(x=>x.word.toLowerCase()===t.toLowerCase());if(w)say=w.word;
  else if(t&&t.split(' ').length<=4&&!/^[a-z]$/i.test(t)&&/^[A-Za-z',. ]+$/.test(t))say=t;
  else{const im=b.querySelector('img');if(im){const x=allWords.find(x=>x.emoji.includes(im.getAttribute('src')));if(x)say=x.word}else{const x=allWords.find(x=>!x.emoji.startsWith('<')&&b.innerText.includes(x.emoji));if(x)say=x.word}}
- if(say)setTimeout(()=>speak(say),120)},true);
+ if(say){_speakSoonUntil=Date.now()+600;setTimeout(()=>speak(say),120)}},true);
 hero();
 </script>
 </body>
