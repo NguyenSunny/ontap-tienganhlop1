@@ -234,6 +234,9 @@
 .brow.me{background:#fff7d6;border-color:#ffd35a;box-shadow:0 4px 0 #e2a92b}
 .brow:nth-child(1){border-color:#ffd35a}.brow:nth-child(2){border-color:#c9d3e0}.brow:nth-child(3){border-color:#e8b27a}
 @media (max-width:560px){.brow{grid-template-columns:36px minmax(0,1fr) auto auto;padding:8px}.brow .bg{display:none}.brow .bn{font-size:16px}}
+.loginBox{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:12px}
+.loginBox .nameBox{margin-top:0}
+.loginOk{background:#eafff1;border:3px solid #7fd9a1;border-radius:16px;padding:8px 12px;display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -348,18 +351,37 @@ function loadState(){
 function saveState(){ try{localStorage.setItem(dataKey, JSON.stringify(state));}catch(e){} try{syncScore()}catch(e){} }
 // ===== LƯU ĐIỂM & BẢNG XẾP HẠNG (Google Sheets) =====
 const SCORE_API = 'https://script.google.com/macros/s/AKfycbw_Nh8A5ZOc8kjUPIyIwBNQcmVEs7VgTxy19AtDM2ZxBzS7eEQbOShQ1AFQtzg_64f0TA/exec';   // ← dán link Web App của Google Apps Script (…/exec) vào đây
-const PID_ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-function ensurePid(){ if(!state.pid){ state.pid='L'+Array.from({length:5},()=>PID_ABC[Math.floor(Math.random()*PID_ABC.length)]).join(''); try{localStorage.setItem(dataKey, JSON.stringify(state));}catch(e){} } return state.pid; }
+// Đăng nhập: Tên bé + 4 số bí mật → mã tài khoản (không gửi 4 số lên mạng)
+function normName(n){return String(n||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase().replace(/\s+/g,' ').trim()}
+function h32(str,seed){let h=seed>>>0;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)>>>0}return h>>>0}
+function makePid(name,pin){const k=normName(name)+'#'+pin+'#lucky';const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let a=h32(k,2166136261),b=h32(k+'x',374761393),out='K';for(let i=0;i<7;i++){const v=i<4?(a>>>(i*7)):(b>>>((i-4)*7));out+=A[v&31]}return out}
+function loginHTML(){
+  if(state.logged&&state.pid) return `<div class="nameBox loginOk">✅ <b>${escH(state.name)}</b> đang chơi${SCORE_API?' – điểm tự lưu lên mạng':''} <button class="btn" style="padding:8px 14px" onclick="logout()">🔁 Đổi bé</button></div>`;
+  return `<div class="loginBox"><label class="nameBox">Tên bé: <input id="kidName" placeholder="VD: Trung Kiên" maxlength="30" autocomplete="off" value="${escH(state.name||'')}"></label>
+   <label class="nameBox">4 số bí mật: <input id="kidPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••" style="width:120px;letter-spacing:6px;text-align:center"></label>
+   <button class="btn primary" onclick="login()">Vào chơi ▶</button>
+   <p class="micro muted" id="loginMsg" style="margin:6px 0 0">Dùng <b>cùng tên + 4 số</b> trên điện thoại và máy tính để giữ chung điểm.</p></div>`}
+function mergeRemote(d){if(!d||!d.ok)return;if(d.name)state.name=d.name;state.stars=Math.max(+state.stars||0,+d.stars||0);state.coins=Math.max(+state.coins||0,+d.coins||0);state.happy=Math.max(+state.happy||0,+d.happy||0);
+  if(Array.isArray(d.rewards)&&d.rewards.length>(state.rewards||[]).length)state.rewards=d.rewards;
+  const p=d.prog||{};if(Array.isArray(p.unitStars))p.unitStars.forEach((v,i)=>{state.unitStars[i]=Math.max(+state.unitStars[i]||0,+v||0)});
+  if(p.best&&typeof p.best==='object')for(const k in p.best){state.best[k]=Math.max(+state.best[k]||0,+p.best[k]||0)}}
+async function pullRemote(){if(!SCORE_API||!state.logged||!state.pid)return false;try{const d=await fetch(SCORE_API+'?action=get&pid='+encodeURIComponent(state.pid)).then(r=>r.json());if(d&&d.ok){mergeRemote(d);try{localStorage.setItem(dataKey,JSON.stringify(state))}catch(e){}return true}}catch(e){}return false}
+async function login(){const n=(document.getElementById('kidName').value||'').trim(),p=(document.getElementById('kidPin').value||'').trim(),msg=document.getElementById('loginMsg');
+  if(!n){msg.textContent='Bé nhập tên trước nhé.';return} if(!/^\d{4}$/.test(p)){msg.textContent='4 số bí mật phải đủ 4 chữ số (ví dụ 1234).';return}
+  state.name=n;state.pid=makePid(n,p);state.logged=true;msg.textContent='Đang tải điểm của bé…';
+  const found=await pullRemote();saveState();hero();sfxWin();confettiBurst();
+  setTimeout(()=>alertBox(found?`Chào mừng ${n} quay lại! Điểm đã được lấy về.`:`Chào ${n}! Tài khoản mới đã được tạo. Nhớ tên + 4 số bí mật nhé!`),200)}
+function logout(){state=freshState();try{localStorage.setItem(dataKey,JSON.stringify(state))}catch(e){}hero()}
+function alertBox(t){const el=document.createElement('div');el.className='feedback ok';el.style.cssText='position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:60;background:#fff;border:3px solid #48c77f;border-radius:18px;padding:10px 16px;font-size:18px;max-width:92vw;box-shadow:0 6px 18px rgba(0,0,0,.15)';el.textContent=t;document.body.appendChild(el);setTimeout(()=>el.remove(),3500)}
 let _syncT=null;
-function syncScore(){ if(!SCORE_API||!state.name) return; ensurePid(); clearTimeout(_syncT);
-  _syncT=setTimeout(()=>{ fetch(SCORE_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({pid:state.pid,name:state.name,stars:state.stars,coins:state.coins,happy:state.happy,rewards:state.rewards})}).catch(()=>{}); },2000); }
+function syncScore(){ if(!SCORE_API||!state.logged||!state.pid) return; clearTimeout(_syncT);
+  _syncT=setTimeout(()=>{ fetch(SCORE_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({pid:state.pid,name:state.name,stars:state.stars,coins:state.coins,happy:state.happy,rewards:state.rewards,prog:{unitStars:state.unitStars,best:state.best}})}).catch(()=>{}); },2000); }
 const escH=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-function showBoard(){ ensurePid(); updateStats();
-  app.innerHTML=`<section class="panel center"><h2>🏆 Bảng xếp hạng</h2><p class="muted">Xếp theo tổng ⭐ sao. Mã của bé: <b class="tag">${escH(state.pid)}</b></p>
-   ${!state.name?`<p class="bad" style="font-weight:800">Bé hãy nhập tên ở trang chủ để có mặt trên bảng xếp hạng nhé!</p>`:''}
+function showBoard(){ updateStats();
+  app.innerHTML=`<section class="panel center"><h2>🏆 Bảng xếp hạng</h2><p class="muted">Xếp theo tổng ⭐ sao.</p>
+   ${!state.logged?`<p class="bad" style="font-weight:800">Bé hãy nhập tên + 4 số bí mật ở trang chủ rồi bấm "Vào chơi" để có mặt trên bảng nhé!</p>`:''}
    <div id="board" class="board"><p class="muted">Đang tải…</p></div>
-   <div class="panel" style="margin-top:16px;background:#fffdf2;text-align:left"><h3 style="margin-top:0">🔑 Đổi máy? Lấy lại điểm bằng mã</h3><p class="muted micro">Nhập mã của bé ở máy cũ (ví dụ L7F3K) để lấy lại sao, xu và quà của Lucky.</p>
-    <div class="inputLine" style="justify-content:flex-start"><input class="answerInput" id="pidIn" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="Mã của bé" style="font-size:20px;min-width:0;width:200px"><button class="btn green" onclick="restoreByPid()">Lấy lại điểm</button></div><p id="pidMsg" class="micro"></p></div></section>`;
+   <p class="muted micro" style="margin-top:14px">🔑 Đổi máy hoặc chơi trên điện thoại? Ở trang chủ nhập <b>đúng tên + 4 số bí mật</b> là điểm tự về.</p></section>`;
   const box=document.getElementById('board');
   if(!SCORE_API){ box.innerHTML='<p class="muted">Bảng xếp hạng chưa được kết nối.</p>'; return; }
   syncScore();
@@ -367,17 +389,9 @@ function showBoard(){ ensurePid(); updateStats();
     if(!top.length){ box.innerHTML='<p class="muted">Chưa có ai trên bảng. Bé hãy chơi để là người đầu tiên!</p>'; return; }
     const medal=['🥇','🥈','🥉'];
     box.innerHTML=top.map((p,i)=>`<div class="brow ${p.pid===state.pid?'me':''}"><span class="rk">${medal[i]||i+1}</span><span class="bn">${escH(p.name)}${p.pid===state.pid?' (bé)':''}</span><span class="bs">⭐ ${+p.stars||0}</span><span class="bc">🪙 ${+p.coins||0}</span><span class="bg">🎁 ${+p.gifts||0}</span></div>`).join('')
-      +(top.some(p=>p.pid===state.pid)||!state.name?'':`<p class="muted micro">Bé chưa vào top ${top.length} – cố lên nhé! (bé có ⭐ ${state.stars})</p>`);
+      +(top.some(p=>p.pid===state.pid)||!state.logged?'':`<p class="muted micro">Bé chưa vào top ${top.length} – cố lên nhé! (bé có ⭐ ${state.stars})</p>`);
   }).catch(()=>{ box.innerHTML='<p class="bad">Không tải được bảng xếp hạng. Kiểm tra mạng rồi thử lại nhé.</p>'; });
 }
-function restoreByPid(){ const v=(document.getElementById('pidIn').value||'').toUpperCase().replace(/[^A-Z0-9]/g,''); const msg=document.getElementById('pidMsg');
-  if(!SCORE_API){ msg.textContent='Chưa kết nối máy chủ lưu điểm.'; return; } if(!v){ msg.textContent='Bé nhập mã trước nhé.'; return; }
-  msg.textContent='Đang tìm…';
-  fetch(SCORE_API+'?action=get&pid='+encodeURIComponent(v)).then(r=>r.json()).then(d=>{
-    if(!d||!d.ok){ msg.textContent='Không tìm thấy mã này. Bé kiểm tra lại nhé.'; return; }
-    Object.assign(state,{pid:d.pid,name:d.name||state.name,stars:+d.stars||0,coins:+d.coins||0,happy:+d.happy||30,rewards:Array.isArray(d.rewards)?d.rewards:[]});
-    saveState(); updateStats(); msg.textContent='Đã lấy lại điểm của '+(d.name||'bé')+'! 🎉'; sfxWin(); confettiBurst(); setTimeout(showBoard,1200);
-  }).catch(()=>{ msg.textContent='Lỗi mạng, thử lại sau nhé.'; }); }
 function clamp(v,min,max){ return Math.max(min, Math.min(max, v)); }
 function rand(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
 function shuffle(arr){ let a=[...arr]; for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
@@ -447,7 +461,7 @@ function hero(){
       <div class="panel heroCard">
         <h2 class="bigTitle">ENGLISH <span class="accent">ADVENTURE</span></h2>
         <div class="sub">Bé học tiếng Anh qua game vui nhộn cùng Lucky. Tranh và mẫu câu lấy đúng theo đề cương ôn tập Học kì 1 của cô.</div>
-        <label class="nameBox">Tên bé: <input id="kidName" placeholder="VD: Trung Kiên" maxlength="30" autocomplete="off" value="${(state.name||'').replace(/"/g,'&quot;')}" oninput="state.name=this.value.trim();saveState()"></label>
+        ${loginHTML()}
         <div class="ctaRow">
           <button class="btn green" onclick="reviewHome()">🏆 Ôn tập tổng hợp ${units.length} Unit</button><button class="btn primary" onclick="openUnit(0)">▶️ Bắt đầu ngay</button>
           <button class="btn secondary" onclick="showHow()">📘 Cách chơi</button>
@@ -474,6 +488,7 @@ function hero(){
         </div>
       </div>
     </section>
+    ${SCORE_API?`<section class="panel"><div class="toolbar" style="margin:0 0 10px"><h2 style="margin:0">🏆 Bảng xếp hạng các bé</h2><button class="btn secondary" onclick="showBoard()">Xem tất cả ➜</button></div><div id="miniBoard" class="board"><p class="muted">Đang tải…</p></div></section>`:''}
     <section class="panel">
       <h2>🗺️ Chọn màn chơi</h2><button class="unitCard theme8" style="width:100%;margin-bottom:16px" onclick="reviewHome()"><h3>🏆 ÔN TẬP TỔNG HỢP</h3><p>Nghe • Viết • Đọc • Lật thẻ trí nhớ</p></button>
       <div class="unitGrid">${unitCards}</div>
@@ -978,7 +993,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
  else if(t&&t.split(' ').length<=4&&!/^[a-z]$/i.test(t)&&/^[A-Za-z',. ]+$/.test(t))say=t;
  else{const im=b.querySelector('img');if(im){const x=allWords.find(x=>x.emoji.includes(im.getAttribute('src')));if(x)say=x.word}else{const x=allWords.find(x=>!x.emoji.startsWith('<')&&b.innerText.includes(x.emoji));if(x)say=x.word}}
  if(say){_speakSoonUntil=Date.now()+600;setTimeout(()=>speak(say),120)}},true);
+function loadMini(){const box=document.getElementById('miniBoard');if(!box||!SCORE_API)return;
+ fetch(SCORE_API+'?action=top&n=5').then(r=>r.json()).then(d=>{const top=(d&&d.top)||[];const medal=['🥇','🥈','🥉'];
+  box.innerHTML=top.length?top.map((p,i)=>`<div class="brow ${p.pid===state.pid?'me':''}"><span class="rk">${medal[i]||i+1}</span><span class="bn">${escH(p.name)}${p.pid===state.pid?' (bé)':''}</span><span class="bs">⭐ ${+p.stars||0}</span><span class="bc">🪙 ${+p.coins||0}</span><span class="bg">🎁 ${+p.gifts||0}</span></div>`).join(''):'<p class="muted">Chưa có ai trên bảng. Bé hãy đăng nhập và chơi để là người đầu tiên! 🚀</p>';
+ }).catch(()=>{box.innerHTML='<p class="muted">Không tải được bảng xếp hạng.</p>'})}
+{const _h=window.hero;window.hero=function(...a){const r=_h.apply(this,a);setTimeout(loadMini,50);return r}}
 hero();
+pullRemote().then(ok=>{if(ok){updateStats();if(history.state&&history.state.v==='home')hero()}});
 </script>
 </body>
 </html>
