@@ -237,6 +237,14 @@
 .loginBox{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:12px}
 .loginBox .nameBox{margin-top:0}
 .loginOk{background:#eafff1;border:3px solid #7fd9a1;border-radius:16px;padding:8px 12px;display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bload{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:800;color:#6f88a5;margin:4px 0 6px}
+.bdog{width:46px;height:46px;object-fit:contain;animation:run .5s ease-in-out infinite alternate}
+@keyframes run{from{transform:translateX(-6px) rotate(-6deg)}to{transform:translateX(6px) rotate(6deg) translateY(-4px)}}
+.brow.skel{grid-template-columns:48px 1fr 80px;height:52px}
+.brow.skel span{display:block;height:16px;border-radius:8px;background:linear-gradient(90deg,#eef5fb 25%,#dcebf6 50%,#eef5fb 75%);background-size:200% 100%;animation:shim 1.1s infinite linear}
+@keyframes shim{to{background-position:-200% 0}}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid #b8d4ea;border-top-color:#4fa4e5;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-1px;margin-right:4px}
+@keyframes sp{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -377,20 +385,31 @@ let _syncT=null;
 function syncScore(){ if(!SCORE_API||!state.logged||!state.pid) return; clearTimeout(_syncT);
   _syncT=setTimeout(()=>{ fetch(SCORE_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({pid:state.pid,name:state.name,stars:state.stars,coins:state.coins,happy:state.happy,rewards:state.rewards,prog:{unitStars:state.unitStars,best:state.best}})}).catch(()=>{}); },2000); }
 const escH=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+// Bảng xếp hạng nhanh: nhớ bảng lần trước + tải 1 lần dùng chung + hiệu ứng đang tải
+const BOARD_KEY='luckyBoardCache';let _topP=null;
+function boardCache(){try{return JSON.parse(localStorage.getItem(BOARD_KEY)||'null')}catch(e){return null}}
+function fetchTop(force){ if(!SCORE_API) return Promise.resolve(null);
+  const c=boardCache(); if(!force&&c&&Date.now()-c.t<15000) return Promise.resolve(c.top);
+  if(_topP) return _topP;
+  _topP=fetch(SCORE_API+'?action=top&n=20').then(r=>r.json()).then(d=>{const top=(d&&d.top)||[];try{localStorage.setItem(BOARD_KEY,JSON.stringify({t:Date.now(),top}))}catch(e){}return top}).finally(()=>{setTimeout(()=>{_topP=null},500)});
+  return _topP; }
+function boardRows(top,n){const medal=['🥇','🥈','🥉'];return top.slice(0,n).map((p,i)=>`<div class="brow ${p.pid===state.pid?'me':''}"><span class="rk">${medal[i]||i+1}</span><span class="bn">${escH(p.name)}${p.pid===state.pid?' (bé)':''}</span><span class="bs">⭐ ${+p.stars||0}</span><span class="bc">🪙 ${+p.coins||0}</span><span class="bg">🎁 ${+p.gifts||0}</span></div>`).join('')}
+const boardLoading=n=>`<div class="bload"><img src="${IMG.dog||''}" alt="" class="bdog"><span>Lucky đang chạy đi lấy bảng xếp hạng…</span></div>`+Array.from({length:n},()=>'<div class="brow skel"><span></span><span></span><span></span></div>').join('');
+const hhmm=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 function showBoard(){ updateStats();
   app.innerHTML=`<section class="panel center"><h2>🏆 Bảng xếp hạng</h2><p class="muted">Xếp theo tổng ⭐ sao.</p>
    ${!state.logged?`<p class="bad" style="font-weight:800">Bé hãy nhập tên + 4 số bí mật ở trang chủ rồi bấm "Vào chơi" để có mặt trên bảng nhé!</p>`:''}
-   <div id="board" class="board"><p class="muted">Đang tải…</p></div>
+   <p class="muted micro" id="bstat" style="min-height:20px;margin:0 0 6px"></p><div id="board" class="board"></div>
    <p class="muted micro" style="margin-top:14px">🔑 Đổi máy hoặc chơi trên điện thoại? Ở trang chủ nhập <b>đúng tên + 4 số bí mật</b> là điểm tự về.</p></section>`;
   const box=document.getElementById('board');
   if(!SCORE_API){ box.innerHTML='<p class="muted">Bảng xếp hạng chưa được kết nối.</p>'; return; }
   syncScore();
-  fetch(SCORE_API+'?action=top&n=20').then(r=>r.json()).then(d=>{ const top=(d&&d.top)||[];
-    if(!top.length){ box.innerHTML='<p class="muted">Chưa có ai trên bảng. Bé hãy chơi để là người đầu tiên!</p>'; return; }
-    const medal=['🥇','🥈','🥉'];
-    box.innerHTML=top.map((p,i)=>`<div class="brow ${p.pid===state.pid?'me':''}"><span class="rk">${medal[i]||i+1}</span><span class="bn">${escH(p.name)}${p.pid===state.pid?' (bé)':''}</span><span class="bs">⭐ ${+p.stars||0}</span><span class="bc">🪙 ${+p.coins||0}</span><span class="bg">🎁 ${+p.gifts||0}</span></div>`).join('')
-      +(top.some(p=>p.pid===state.pid)||!state.logged?'':`<p class="muted micro">Bé chưa vào top ${top.length} – cố lên nhé! (bé có ⭐ ${state.stars})</p>`);
-  }).catch(()=>{ box.innerHTML='<p class="bad">Không tải được bảng xếp hạng. Kiểm tra mạng rồi thử lại nhé.</p>'; });
+  const st=document.getElementById('bstat'),c=boardCache();
+  const paint=(top)=>{ if(!top||!top.length){ box.innerHTML='<p class="muted">Chưa có ai trên bảng. Bé hãy chơi để là người đầu tiên!</p>'; return; }
+    box.innerHTML=boardRows(top,20)+(top.some(p=>p.pid===state.pid)||!state.logged?'':`<p class="muted micro">Bé chưa vào top ${top.length} – cố lên nhé! (bé có ⭐ ${state.stars})</p>`); };
+  if(c&&c.top){ paint(c.top); st.innerHTML='<span class="spin"></span> Đang cập nhật…'; } else { box.innerHTML=boardLoading(5); st.textContent=''; }
+  fetchTop(true).then(top=>{ if(!document.getElementById('board'))return; paint(top); st.textContent='Cập nhật lúc '+hhmm(Date.now()); })
+   .catch(()=>{ if(!document.getElementById('board'))return; if(c&&c.top){ st.textContent='Đang xem bảng lúc '+hhmm(c.t)+' (chưa tải được bảng mới)'; } else box.innerHTML='<p class="bad">Không tải được bảng xếp hạng. Kiểm tra mạng rồi thử lại nhé.</p>'; });
 }
 function clamp(v,min,max){ return Math.max(min, Math.min(max, v)); }
 function rand(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
@@ -993,12 +1012,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
  else if(t&&t.split(' ').length<=4&&!/^[a-z]$/i.test(t)&&/^[A-Za-z',. ]+$/.test(t))say=t;
  else{const im=b.querySelector('img');if(im){const x=allWords.find(x=>x.emoji.includes(im.getAttribute('src')));if(x)say=x.word}else{const x=allWords.find(x=>!x.emoji.startsWith('<')&&b.innerText.includes(x.emoji));if(x)say=x.word}}
  if(say){_speakSoonUntil=Date.now()+600;setTimeout(()=>speak(say),120)}},true);
-function loadMini(){const box=document.getElementById('miniBoard');if(!box||!SCORE_API)return;
- fetch(SCORE_API+'?action=top&n=5').then(r=>r.json()).then(d=>{const top=(d&&d.top)||[];const medal=['🥇','🥈','🥉'];
-  box.innerHTML=top.length?top.map((p,i)=>`<div class="brow ${p.pid===state.pid?'me':''}"><span class="rk">${medal[i]||i+1}</span><span class="bn">${escH(p.name)}${p.pid===state.pid?' (bé)':''}</span><span class="bs">⭐ ${+p.stars||0}</span><span class="bc">🪙 ${+p.coins||0}</span><span class="bg">🎁 ${+p.gifts||0}</span></div>`).join(''):'<p class="muted">Chưa có ai trên bảng. Bé hãy đăng nhập và chơi để là người đầu tiên! 🚀</p>';
- }).catch(()=>{box.innerHTML='<p class="muted">Không tải được bảng xếp hạng.</p>'})}
+function loadMini(){const box=document.getElementById('miniBoard');if(!box||!SCORE_API)return;const c=boardCache();
+ const paint=top=>{box.innerHTML=top&&top.length?boardRows(top,5):'<p class="muted">Chưa có ai trên bảng. Bé hãy đăng nhập và chơi để là người đầu tiên! 🚀</p>'};
+ if(c&&c.top)paint(c.top);else box.innerHTML=boardLoading(3);
+ fetchTop(false).then(top=>{if(document.getElementById('miniBoard'))paint(top)}).catch(()=>{if(!(c&&c.top)&&document.getElementById('miniBoard'))box.innerHTML='<p class="muted">Không tải được bảng xếp hạng.</p>'})}
 {const _h=window.hero;window.hero=function(...a){const r=_h.apply(this,a);setTimeout(loadMini,50);return r}}
 hero();
+setTimeout(()=>fetchTop(false).catch(()=>{}),300);
 pullRemote().then(ok=>{if(ok){updateStats();if(history.state&&history.state.v==='home')hero()}});
 </script>
 </body>
