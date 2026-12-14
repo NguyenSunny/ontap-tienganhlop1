@@ -227,6 +227,13 @@
 .bigWord span{font-size:clamp(44px,12vw,72px);font-weight:1000;color:#17375e;line-height:1.1}
 .bigWord span.hl{color:#ff5e8f}
 @keyframes popW{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.1)}100%{transform:scale(1);opacity:1}}
+.board{display:grid;gap:8px;max-width:620px;margin:0 auto}
+.brow{display:grid;grid-template-columns:48px minmax(0,1fr) auto auto auto;gap:8px;align-items:center;background:#fff;border:3px solid var(--line);border-radius:16px;padding:8px 12px;font-weight:800;text-align:left}
+.brow .rk{font-size:26px;text-align:center}.brow .bn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:18px}
+.brow .bs{color:#c98a00}.brow .bc,.brow .bg{color:#6f88a5;font-size:14px}
+.brow.me{background:#fff7d6;border-color:#ffd35a;box-shadow:0 4px 0 #e2a92b}
+.brow:nth-child(1){border-color:#ffd35a}.brow:nth-child(2){border-color:#c9d3e0}.brow:nth-child(3){border-color:#e8b27a}
+@media (max-width:560px){.brow{grid-template-columns:36px minmax(0,1fr) auto auto;padding:8px}.brow .bg{display:none}.brow .bn{font-size:16px}}
 </style>
 </head>
 <body>
@@ -338,7 +345,39 @@ function loadState(){
   try { return Object.assign(freshState(), JSON.parse(localStorage.getItem(dataKey) || '{}')); }
   catch(e){ return freshState(); }
 }
-function saveState(){ try{localStorage.setItem(dataKey, JSON.stringify(state));}catch(e){} }
+function saveState(){ try{localStorage.setItem(dataKey, JSON.stringify(state));}catch(e){} try{syncScore()}catch(e){} }
+// ===== LƯU ĐIỂM & BẢNG XẾP HẠNG (Google Sheets) =====
+const SCORE_API = 'https://script.google.com/macros/s/AKfycbw_Nh8A5ZOc8kjUPIyIwBNQcmVEs7VgTxy19AtDM2ZxBzS7eEQbOShQ1AFQtzg_64f0TA/exec';   // ← dán link Web App của Google Apps Script (…/exec) vào đây
+const PID_ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function ensurePid(){ if(!state.pid){ state.pid='L'+Array.from({length:5},()=>PID_ABC[Math.floor(Math.random()*PID_ABC.length)]).join(''); try{localStorage.setItem(dataKey, JSON.stringify(state));}catch(e){} } return state.pid; }
+let _syncT=null;
+function syncScore(){ if(!SCORE_API||!state.name) return; ensurePid(); clearTimeout(_syncT);
+  _syncT=setTimeout(()=>{ fetch(SCORE_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({pid:state.pid,name:state.name,stars:state.stars,coins:state.coins,happy:state.happy,rewards:state.rewards})}).catch(()=>{}); },2000); }
+const escH=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function showBoard(){ ensurePid(); updateStats();
+  app.innerHTML=`<section class="panel center"><h2>🏆 Bảng xếp hạng</h2><p class="muted">Xếp theo tổng ⭐ sao. Mã của bé: <b class="tag">${escH(state.pid)}</b></p>
+   ${!state.name?`<p class="bad" style="font-weight:800">Bé hãy nhập tên ở trang chủ để có mặt trên bảng xếp hạng nhé!</p>`:''}
+   <div id="board" class="board"><p class="muted">Đang tải…</p></div>
+   <div class="panel" style="margin-top:16px;background:#fffdf2;text-align:left"><h3 style="margin-top:0">🔑 Đổi máy? Lấy lại điểm bằng mã</h3><p class="muted micro">Nhập mã của bé ở máy cũ (ví dụ L7F3K) để lấy lại sao, xu và quà của Lucky.</p>
+    <div class="inputLine" style="justify-content:flex-start"><input class="answerInput" id="pidIn" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="Mã của bé" style="font-size:20px;min-width:0;width:200px"><button class="btn green" onclick="restoreByPid()">Lấy lại điểm</button></div><p id="pidMsg" class="micro"></p></div></section>`;
+  const box=document.getElementById('board');
+  if(!SCORE_API){ box.innerHTML='<p class="muted">Bảng xếp hạng chưa được kết nối.</p>'; return; }
+  syncScore();
+  fetch(SCORE_API+'?action=top&n=20').then(r=>r.json()).then(d=>{ const top=(d&&d.top)||[];
+    if(!top.length){ box.innerHTML='<p class="muted">Chưa có ai trên bảng. Bé hãy chơi để là người đầu tiên!</p>'; return; }
+    const medal=['🥇','🥈','🥉'];
+    box.innerHTML=top.map((p,i)=>`<div class="brow ${p.pid===state.pid?'me':''}"><span class="rk">${medal[i]||i+1}</span><span class="bn">${escH(p.name)}${p.pid===state.pid?' (bé)':''}</span><span class="bs">⭐ ${+p.stars||0}</span><span class="bc">🪙 ${+p.coins||0}</span><span class="bg">🎁 ${+p.gifts||0}</span></div>`).join('')
+      +(top.some(p=>p.pid===state.pid)||!state.name?'':`<p class="muted micro">Bé chưa vào top ${top.length} – cố lên nhé! (bé có ⭐ ${state.stars})</p>`);
+  }).catch(()=>{ box.innerHTML='<p class="bad">Không tải được bảng xếp hạng. Kiểm tra mạng rồi thử lại nhé.</p>'; });
+}
+function restoreByPid(){ const v=(document.getElementById('pidIn').value||'').toUpperCase().replace(/[^A-Z0-9]/g,''); const msg=document.getElementById('pidMsg');
+  if(!SCORE_API){ msg.textContent='Chưa kết nối máy chủ lưu điểm.'; return; } if(!v){ msg.textContent='Bé nhập mã trước nhé.'; return; }
+  msg.textContent='Đang tìm…';
+  fetch(SCORE_API+'?action=get&pid='+encodeURIComponent(v)).then(r=>r.json()).then(d=>{
+    if(!d||!d.ok){ msg.textContent='Không tìm thấy mã này. Bé kiểm tra lại nhé.'; return; }
+    Object.assign(state,{pid:d.pid,name:d.name||state.name,stars:+d.stars||0,coins:+d.coins||0,happy:+d.happy||30,rewards:Array.isArray(d.rewards)?d.rewards:[]});
+    saveState(); updateStats(); msg.textContent='Đã lấy lại điểm của '+(d.name||'bé')+'! 🎉'; sfxWin(); confettiBurst(); setTimeout(showBoard,1200);
+  }).catch(()=>{ msg.textContent='Lỗi mạng, thử lại sau nhé.'; }); }
 function clamp(v,min,max){ return Math.max(min, Math.min(max, v)); }
 function rand(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
 function shuffle(arr){ let a=[...arr]; for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
@@ -412,7 +451,7 @@ function hero(){
         <div class="ctaRow">
           <button class="btn green" onclick="reviewHome()">🏆 Ôn tập tổng hợp ${units.length} Unit</button><button class="btn primary" onclick="openUnit(0)">▶️ Bắt đầu ngay</button>
           <button class="btn secondary" onclick="showHow()">📘 Cách chơi</button>
-          <button class="btn pink" onclick="showRewards()">🎁 Tủ đồ Lucky</button>
+          <button class="btn pink" onclick="showRewards()">🎁 Tủ đồ Lucky</button>${SCORE_API?`<button class="btn secondary" onclick="showBoard()">🏆 Bảng xếp hạng</button>`:''}
           <button class="btn green" onclick="resetProgress()">🔄 Chơi lại từ đầu</button>
         </div>
         <p class="footerNote">Nội dung bám sát Unit 1–${units.length} trong đề cương: từ vựng + mẫu câu cơ bản của học kỳ 1.</p>
@@ -921,12 +960,13 @@ window.addEventListener('popstate',e=>{
       case 'setup': reviewSetup(s.a); break;
       case 'play': reviewStart(s.a.m,s.a.f); break;
       case 'exam': reviewExam(); break;
+      case 'board': showBoard(); break;
       default: hero();
     }
   } finally { _nav=false; }
   window.scrollTo(0,0);
 });
-[['hero','home',()=>null],['showHow','how',()=>null],['showRewards','rewards',()=>null],['openUnit','unit',a=>a[0]],['startGame','game',a=>({u:currentUnit,g:a[0]})],['reviewHome','review',()=>null],['reviewSetup','setup',a=>a[0]],['reviewStart','play',a=>({m:a[0],f:a[1]})],['reviewExam','exam',()=>null]].forEach(([fn,v,arg])=>{
+[['hero','home',()=>null],['showHow','how',()=>null],['showRewards','rewards',()=>null],['openUnit','unit',a=>a[0]],['startGame','game',a=>({u:currentUnit,g:a[0]})],['reviewHome','review',()=>null],['reviewSetup','setup',a=>a[0]],['reviewStart','play',a=>({m:a[0],f:a[1]})],['reviewExam','exam',()=>null],['showBoard','board',()=>null]].forEach(([fn,v,arg])=>{
   const orig=window[fn];
   window[fn]=function(...args){ pushView(v,arg(args)); const r=orig.apply(this,args); window.scrollTo(0,0); return r; };
 });
