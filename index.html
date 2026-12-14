@@ -775,7 +775,17 @@ function mountPuzzle(type,root,data,onDone,onWrong){
  else if(type==='tick'){root.innerHTML=`<div class="pzWrap"><div class="tickGrid">${data.map((it,k)=>`<div class="tickItem" data-k="${k}"><div class="tickHead">${k+1}. <button class="btn primary" data-play="${k}">🔊 Nghe</button></div><div class="tickPair">${it.opts.map((o,j)=>`<button class="tickOpt" data-k="${k}" data-j="${j}"><div class="iconTile">${o.emoji}</div><span class="row2"><span class="ab">${'ab'[j]}</span><span class="box"></span></span></button>`).join('')}</div></div>`).join('')}</div></div>`;initTick(root,data,onDone,onWrong)}
  else if(type==='cross'){mountCross(root,data,onDone,onWrong)}
 }
-const tickItems=ws=>ws.map(w=>({ans:w,opts:shuffle([w,rand(allWords.filter(x=>x.word!==w.word))])}));
+// Cặp từ đọc gần giống nhau (chỉ trong 32 từ Unit 1–8) cho bài Nghe và tích a/b
+const NEAR={cat:['hat','car','can'],hat:['cat','hand'],car:['cat','can','cake'],cup:['cake','can'],cake:['cup','car','gate'],
+ apple:['bag','cat'],can:['cat','car','hand'],bag:['ball','hat'],ball:['bell','Bill'],Bill:['ball','bell'],bell:['ball','Bill'],
+ book:['bike','door'],bike:['book'],desk:['duck','dog'],dog:['duck','door'],door:['dog','horse'],duck:['dog','desk'],
+ fish:['chips'],chips:['fish','chicken'],chicken:['chips'],milk:['bike','pencil'],pen:['pencil','red'],pencil:['pen'],red:['head','pen'],
+ girl:['garden','goat'],garden:['girl','gate'],gate:['goat','cake','hat'],goat:['gate','dog'],
+ hair:['head','hand'],hand:['head','hat','can'],head:['hair','red','hand'],horse:['hair','door']};
+function nearWord(w){const cand=(NEAR[w.word]||[]).map(x=>allWords.find(a=>a.word===x)).filter(Boolean);if(cand.length)return rand(cand);
+ const sc=x=>{const a=w.word.toLowerCase(),b=x.word.toLowerCase();return(a.slice(-2)===b.slice(-2)?4:0)+(a[0]===b[0]?3:0)+(a.length===b.length?1:0)};
+ return shuffle(allWords.filter(x=>x.word!==w.word)).sort((p,q)=>sc(q)-sc(p))[0]}
+const tickItems=ws=>ws.map(w=>({ans:w,opts:shuffle([w,nearWord(w)])}));
 function dragGameHTML(ws){return `<div class="dragPics">${shuffle(ws).map(w=>`<div class="dropPic" data-w="${w.word}"><div class="iconTile">${w.emoji}</div><div class="dropZone"></div></div>`).join('')}</div><div class="stickers">${shuffle(ws).map(w=>`<button class="sticker" data-w="${w.word}">${w.word}</button>`).join('')}</div>`}
 function initDrag(root,onDone,onWrong){let left=root.querySelectorAll('.sticker').length;
  const back=st=>{st.style.transition='transform .3s';st.style.transform='';setTimeout(()=>{st.style.transition=''},300)};
