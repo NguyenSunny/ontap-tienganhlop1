@@ -185,6 +185,32 @@
 .xKeys{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;max-width:560px}
 .xKeys .chip{min-width:54px;font-size:28px}
 @media (max-width:560px){.tickGrid{grid-template-columns:1fr}.picCard{min-width:76px}.picCard .iconTile{width:60px;height:60px}}
+.memoryCard{position:relative;min-height:0!important;aspect-ratio:1/1;width:100%}
+.memoryCard .mcIn{position:absolute;inset:0;min-height:0}
+.memoryCard .iconTile{width:76%!important;height:76%!important;margin:auto}
+.memoryCard strong{font-size:clamp(15px,4.4vw,28px)!important}
+.mcBack{font-size:clamp(24px,7vw,40px)}
+.actBar{position:sticky;bottom:0;z-index:20;margin:8px -8px -8px;padding:8px 8px 12px;background:linear-gradient(180deg,rgba(255,255,255,0),#fff 28%);border-radius:0 0 26px 26px}
+.actBar .feedback{margin:4px 0;min-height:0;font-size:22px}
+.actBar .btn{min-width:min(260px,90%);font-size:20px;padding:14px 22px}
+.actBar:has(.feedback:empty):has(.btn.hidden){padding:0}
+@media (max-width:700px){
+  body.inGame .topbar{display:none}
+  body.inGame .toolbar>button.btn:first-child{display:none}
+  .wrap{padding:8px}
+  .panel{padding:12px;border-radius:20px}
+  .toolbar{margin:4px 0 8px;gap:6px}
+  .tag{padding:5px 10px;font-size:13px}
+  .question{font-size:22px;margin:6px 0 10px}
+  .panel h2{font-size:22px;margin:.1rem 0 .4rem}
+  .choiceGrid,.vocabGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .choiceCard,.vocabCard{padding:8px}
+  .iconTile{width:72px;height:72px}
+  .navBar{padding:4px 0}
+  .navBar button{min-height:42px;font-size:16px;padding:0 14px}
+  .memoryBoard{gap:8px!important}
+  .sayLine{margin-bottom:6px}
+}
 </style>
 </head>
 <body>
@@ -307,17 +333,17 @@ const praise=()=>state.name?state.name+' giỏi lắm!':'Giỏi lắm!';
 let sayNow='';
 let attempts=0;
 let _ac=null;
-function tone(ok=true){
-  try{
-    _ac = _ac || new (window.AudioContext || window.webkitAudioContext)(); if(_ac.state==='suspended') _ac.resume(); const ctx = _ac;
-    const osc = ctx.createOscillator(); const gain = ctx.createGain();
-    osc.type='sine'; osc.frequency.value = ok ? 660 : 260;
-    gain.gain.setValueAtTime(.001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(.14, ctx.currentTime + .02);
-    gain.gain.exponentialRampToValueAtTime(.001, ctx.currentTime + (ok ? .28 : .35));
-    osc.connect(gain); gain.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + (ok ? .3 : .38));
-  }catch(e){}
-}
+function actx(){ try{ _ac = _ac || new (window.AudioContext || window.webkitAudioContext)(); if(_ac.state==='suspended') _ac.resume(); }catch(e){} return _ac; }
+function note(f,t0,dur,type='triangle',vol=.18,slideTo=null,filter=null){const ctx=actx();if(!ctx)return;const t=ctx.currentTime+t0;const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(slideTo)o.frequency.exponentialRampToValueAtTime(slideTo,t+dur);
+ g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.02);g.gain.setValueAtTime(vol,t+dur*.6);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+ let last=o;if(filter){const fl=ctx.createBiquadFilter();fl.type='lowpass';fl.frequency.value=filter;fl.Q.value=6;o.connect(fl);last=fl}last.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+dur+.05)}
+// Ting nhỏ: mỗi lần chọn đúng một phần
+function sfxGood(){try{note(988,0,.12,'sine',.16);note(1319,.09,.2,'sine',.16)}catch(e){}}
+// Nhạc vui: khi bé làm đúng cả câu / cả bài
+function sfxWin(){try{const m=[[523,0],[659,.1],[784,.2],[1047,.3],[784,.45],[1047,.55],[1319,.68]];m.forEach(([f,t],k)=>{note(f,t,k===m.length-1?.5:.16,'square',.06);note(f,t,k===m.length-1?.55:.18,'triangle',.16)});note(262,0,.3,'triangle',.12);note(392,.45,.5,'triangle',.12);[2093,2637,3136].forEach((f,k)=>note(f,.75+k*.07,.15,'sine',.05))}catch(e){}}
+// "Ồ ô": khi bé làm sai
+function sfxOops(){try{note(440,0,.2,'sawtooth',.14,415,1100);note(330,.24,.38,'sawtooth',.14,294,900)}catch(e){}}
+function tone(ok=true){ ok ? sfxGood() : sfxOops(); }
 function confettiBurst(){
   const colors=['#ffd54d','#ff6fa0','#73c7ff','#6ed38c','#b68cff'];
   for(let i=0;i<26;i++){
@@ -494,8 +520,8 @@ function renderShell(inner,title){
       <div class="toolbar"><span class="tag">Câu ${Math.min(qIndex+1,roundQuestions.length)}/${roundQuestions.length}</span><span class="tag">⭐ Điểm: ${score}</span><span class="tag">🪙 Xu: ${state.coins}</span></div>
       <h2 class="center">${title}</h2>
       ${inner}
-      <div class="feedback" id="feedback"></div>
-      <div class="center"><button class="btn primary hidden" id="nextBtn" onclick="nextQuestion()">Tiếp theo ➜</button></div>
+      <div class="actBar"><div class="feedback" id="feedback"></div>
+      <div class="center"><button class="btn primary hidden" id="nextBtn" onclick="nextQuestion()">Tiếp theo ➜</button></div></div>
     </section>`;
 }
 function renderQuestion(){
@@ -548,13 +574,13 @@ function renderQuestion(){
   }
   else if(q.type==='drag'){
     renderShell(`<div class="question">Drag the words to the pictures.<small>Kéo chữ dán vào đúng hình (hoặc chạm chữ rồi chạm hình)</small></div><div id="dragRoot">${dragGameHTML(q.words)}</div>`, '🖐️ Kéo chữ vào hình');
-    initDrag(document.getElementById('dragRoot'),()=>{if(attempts===0){rewardCorrect();showFeedback(true,`${praise()} Dán đúng hết rồi!`)}else{tone(true);confettiBurst();showFeedback(true,'Dán đúng hết rồi! 👍')}},()=>{attempts++;rewardWrong();softFeedback('Chưa đúng, bé thử lại nhé!')});
+    initDrag(document.getElementById('dragRoot'),()=>{if(attempts===0){rewardCorrect();showFeedback(true,`${praise()} Dán đúng hết rồi!`)}else{sfxWin();confettiBurst();showFeedback(true,'Dán đúng hết rồi! 👍')}},()=>{attempts++;rewardWrong();softFeedback('Chưa đúng, bé thử lại nhé!')});
   }
   else if(PUZ[q.type]){
     const m=PUZ[q.type];
     renderShell(`<div class="question">${m.t}<small>${m.v}</small></div><div id="puz"></div>`, m.title);
     mountPuzzle(q.type,document.getElementById('puz'),q.type==='tick'?q.items:q.words,
-      ()=>{if(attempts<3){rewardCorrect();showFeedback(true,`${praise()} Hoàn thành rồi!`)}else{tone(true);confettiBurst();showFeedback(true,'Hoàn thành rồi! 👍')}},
+      ()=>{if(attempts<3){rewardCorrect();showFeedback(true,`${praise()} Hoàn thành rồi!`)}else{sfxWin();confettiBurst();showFeedback(true,'Hoàn thành rồi! 👍')}},
       ()=>{attempts++;rewardWrong();softFeedback('Chưa đúng, bé thử lại nhé!')});
   }
   else if(q.type==='tf'){
@@ -578,7 +604,7 @@ function showFeedback(ok, text){
 function rewardCorrect(){
   score++; streak++; state.coins += 1; state.happy = clamp(state.happy + 3, 0, 100); state.stars += 1;
   if(streak>0 && streak % 3 === 0){ state.coins += 2; }
-  tone(true); confettiBurst(); saveState(); updateStats();
+  sfxWin(); confettiBurst(); saveState(); updateStats();
 }
 function rewardWrong(){ streak = 0; tone(false); saveState(); updateStats(); } // không trừ độ vui của Lucky
 function softFeedback(text){ const fb=document.getElementById('feedback'); fb.className='feedback bad'; fb.textContent=text; }
@@ -586,7 +612,7 @@ function checkChoice(btn, ok, correct){
   if(ok){
     disableChoices(); btn.classList.add('goodCard');
     if(attempts===0){ rewardCorrect(); showFeedback(true, streak % 3 === 0 ? `${praise()} +1⭐ +3🪙 (combo)` : `${praise()} +1⭐ +1🪙`); }
-    else { tone(true); confettiBurst(); showFeedback(true, 'Đúng rồi! Lần sau bé cố đúng ngay nhé 👍'); }
+    else { sfxWin(); confettiBurst(); showFeedback(true, 'Đúng rồi! Lần sau bé cố đúng ngay nhé 👍'); }
   } else {
     attempts++; btn.classList.add('badCard'); btn.disabled=true; rewardWrong();
     if(attempts>=3){ disableChoices(); showFeedback(false, `Đáp án là: ${correct}`); }
@@ -624,7 +650,7 @@ function resetTiles(){ tileChosen=[]; paintTiles(); }
 function checkTiles(answer){
   if(tileChosen.length!==tileBank.length){ softFeedback('Bé chọn hết các chữ cái đã nhé!'); return; }
   const built = tileChosen.map(x=>x.t).join('');
-  if(built===answer){ disableChoices(); if(attempts===0){ rewardCorrect(); showFeedback(true,`${praise()} Lucky vẫy đuôi khen bé!`); } else { tone(true); confettiBurst(); showFeedback(true,'Đúng rồi! 👍'); } }
+  if(built===answer){ disableChoices(); if(attempts===0){ rewardCorrect(); showFeedback(true,`${praise()} Lucky vẫy đuôi khen bé!`); } else { sfxWin(); confettiBurst(); showFeedback(true,'Đúng rồi! 👍'); } }
   else { attempts++; rewardWrong();
     if(attempts>=3){ disableChoices(); showFeedback(false, `Đáp án là: ${answer}`); }
     else { softFeedback('Chưa đúng, bé xếp lại nhé!'); tileChosen=[]; paintTiles(); } }
@@ -659,7 +685,7 @@ function finishGame(){
       </div>
       <p class="footerNote">Nếu bé được ít sao, chỉ cần chơi lại để lấy nhiều sao hơn.</p>
     </section>`;
-  confettiBurst();
+  sfxWin(); confettiBurst();
 }
 // Tổng hợp học kỳ 1: không phụ thuộc vào màn đã mở.
 const allWords=units.flatMap((u,unit)=>u.words.map(w=>({...w,unit})));
@@ -771,11 +797,20 @@ function kbType(c){if(R.done)return;const i=document.getElementById('reviewInput
 function kbBack(){if(R.done)return;const i=document.getElementById('reviewInput');if(i)i.value=i.value.slice(0,-1)}
 function peek(){const p=document.getElementById('peekBox');if(!p||R.done)return;p.textContent=R.answer;setTimeout(()=>{if(document.getElementById('peekBox'))p.textContent=''},2000)}
 const kbHTML=()=>`<div class="kb">${'abcdefghijklmnopqrstuvwxyz'.split('').map(c=>`<button class="chip" onclick="kbType('${c}')">${c}</button>`).join('')}<button class="chip" onclick="kbBack()">⌫</button></div><div class="ctaRow" style="justify-content:center"><button class="btn secondary" onclick="peek()">👀 Nhìn trộm 2 giây</button></div><div class="peekBox" id="peekBox"></div>`;
-function reviewHome(){R={}; updateStats();app.innerHTML=`<div class="toolbar"><button class="btn" onclick="hero()">🏠 Trang chủ</button><span class="tag">Units 1–${units.length} • ${allWords.length} từ</span></div><div class="panel heroCard"><h2>🏆 Đảo ôn tập tổng hợp</h2><p>Chơi tất cả ${units.length} Unit, không cần mở khóa. Mỗi trò có bộ câu hỏi xáo trộn; chơi theo từng chặng ngắn.</p><button class="btn primary" onclick="reviewExam()">📝 Thi thử 10 câu (đủ Nghe – Đọc – Viết)</button> <small>Điểm cao nhất: ${state.best.exam??'–'}/10</small></div>${[['🎧 LISTENING – Nghe',[0,13,1]],['✏️ WRITING – Viết',[5,14,6,7,8,9]],['📚 READING – Đọc',[2,10,11,12,3,4]]].map(([title,ids])=>`<section class="panel"><h2>${title}</h2><div class="gameGrid">${ids.map(i=>{let g=reviewGames[i];return `<button class="gameCard btn" onclick="reviewSetup('${g[0]}')"><div style="font-size:24px">${g[1]}</div><p class="muted">${g[2]}</p><small>⭐ ${state.best['review-'+g[0]]||0}/3</small></button>`}).join('')}</div></section>`).join('')}`}
-function reviewSetup(mode){const g=reviewGames.find(g=>g[0]===mode);app.innerHTML=`<section class="panel center"><h2>${g[1]}</h2><p>Chọn cách luyện tập</p><div class="ctaRow" style="justify-content:center"><button class="btn primary" onclick="reviewStart('${mode}',false)">⚡ Chơi nhanh (${units.length} từ / câu)</button><button class="btn green" onclick="reviewStart('${mode}',true)">🏆 Ôn toàn bộ (${['truth','sentence','order'].includes(mode)?reviewSentences.length:allWords.length} từ / câu)</button></div><p class="muted">Chơi nhanh lấy nội dung từ cả 7 Unit. Ôn toàn bộ đi qua mọi mục của trò đã chọn.</p><button class="btn" onclick="reviewHome()">⬅ Quay lại</button></section>`}
-function reviewStart(mode,full){let pool=full?shuffle(allWords):shuffle(units.map((u,i)=>rand(allWords.filter(w=>w.unit===i))));let qs=pool;if(['truth','sentence','order'].includes(mode))qs=full?shuffle(reviewSentences):shuffle(units.map((u,i)=>rand(reviewSentences.filter(q=>q.item.unit===i))));if(['memory','listenMatch','drag','wsgrid','wschain','tick','cross'].includes(mode)){qs=[];for(let i=0;i<pool.length;i+=4)qs.push(pool.slice(i,i+4));}R={mode,full,qs,i:0,score:0,done:false,streak:0};reviewRender()}
+function reviewHome(){R={}; updateStats();app.innerHTML=`<div class="toolbar"><button class="btn" onclick="hero()">🏠 Trang chủ</button><span class="tag">Units 1–${units.length} • ${allWords.length} từ</span></div><div class="panel heroCard"><h2>🏆 Đảo ôn tập tổng hợp</h2><p>Chơi tất cả ${units.length} Unit, không cần mở khóa. Mỗi trò có bộ câu hỏi xáo trộn; chơi theo từng chặng ngắn.</p><button class="btn primary" onclick="reviewExam()">📝 Thi thử 10 câu (đủ Nghe – Đọc – Viết)</button> <small>Điểm cao nhất: ${state.best.exam??'–'}/10</small></div>${[['🎧 LISTENING – Nghe',[0,13,1]],['✏️ WRITING – Viết',[5,14,6,7,8,9]],['📚 READING – Đọc',[2,10,11,12,3,4]]].map(([title,ids])=>`<section class="panel"><h2>${title}</h2><div class="gameGrid">${ids.map(i=>{let g=reviewGames[i];return `<button class="gameCard btn" onclick="reviewSetup('${g[0]}')"><div style="font-size:24px">${g[1]}</div><p class="muted">${g[2]}</p><small>⭐ ${state.best['review-'+g[0]]||0}/3 • 🎚️ Cấp ${state.best['lv-'+g[0]]||1}</small></button>`}).join('')}</div></section>`).join('')}`}
+function reviewSetup(mode){const g=reviewGames.find(g=>g[0]===mode);app.innerHTML=`<section class="panel center"><h2>${g[1]}</h2><p>Chọn cách luyện tập</p><div class="ctaRow" style="justify-content:center"><button class="btn primary" onclick="reviewStart('${mode}',false)">🚀 Chơi theo cấp (Cấp 1 → 4, ít từ → nhiều từ)</button><button class="btn green" onclick="reviewStart('${mode}',true)">🏆 Ôn toàn bộ (${['truth','sentence','order'].includes(mode)?reviewSentences.length:allWords.length} từ / câu)</button></div><p class="muted">Mỗi cấp lấy từ đều cả ${units.length} Unit; lên cấp thì nhiều từ hơn. Ôn toàn bộ đi qua mọi từ/câu của trò này.</p><button class="btn" onclick="reviewHome()">⬅ Quay lại</button></section>`}
+// Ôn tập theo cấp: lấy đều từ cả 8 Unit, mỗi cấp nhiều từ hơn
+const LV={single:[4,6,8,10],memory:[2,4,6,8],tick:[2,3,4,6],group:[3,4,5,6]};
+const GROUP_MODES=['memory','listenMatch','drag','wsgrid','wschain','tick','cross'];
+function rr(arr,unitOf){const by={};arr.forEach(x=>{(by[unitOf(x)]=by[unitOf(x)]||[]).push(x)});const keys=shuffle(Object.keys(by));keys.forEach(k=>by[k]=shuffle(by[k]));const out=[];let any=true;while(any){any=false;for(const k of keys){if(by[k].length){out.push(by[k].shift());any=true}}}return out}
+function reviewStart(mode,full){const isS=['truth','sentence','order'].includes(mode),grp=GROUP_MODES.includes(mode);
+ const src=isS?rr(reviewSentences,q=>q.item.unit):rr(allWords,w=>w.unit);
+ let sizes=[...(grp?(LV[mode]||LV.group):LV.single)];
+ if(full){while(sizes.reduce((a,b)=>a+b,0)<src.length)sizes.push(sizes[sizes.length-1])}
+ const qs=[],lv=[];let k=0;sizes.forEach((n,li)=>{if(k>=src.length)return;const part=src.slice(k,k+n);if(grp){if(part.length>=2){qs.push(part);lv.push(li)}}else part.forEach(x=>{qs.push(x);lv.push(li)});k+=n});
+ R={mode,full,qs,lv,nlv:Math.max(...lv)+1,i:0,score:0,done:false,streak:0};reviewRender()}
 function reviewPic(w){return `<div class="iconTile" style="width:110px;height:110px;font-size:64px">${w.emoji}</div>`}
-function reviewShell(content){let g=reviewGames.find(g=>g[0]===CM());if(R.modes)g=[g[0],'📝 Thi thử · '+g[1],g[2]];app.innerHTML=`<div class="toolbar"><button class="btn" onclick="reviewHome()">⬅ Ôn tổng hợp</button><span class="tag">🔥 Combo ${R.streak}</span></div><section class="panel center"><h2>${g[1]}</h2><div class="progress"><span style="width:${R.i/R.qs.length*100}%"></span></div><p class="muted">${R.i+1}/${R.qs.length} • ⭐ ${R.score}</p>${content}<div class="feedback" id="reviewFeedback" aria-live="polite"></div><button id="reviewNext" class="btn primary hidden" onclick="reviewNext()">Tiếp theo ➜</button></section>`}
+function reviewShell(content){let g=reviewGames.find(g=>g[0]===CM());if(R.modes)g=[g[0],'📝 Thi thử · '+g[1],g[2]];app.innerHTML=`<div class="toolbar"><button class="btn" onclick="reviewHome()">⬅ Ôn tổng hợp</button><span class="tag">🔥 Combo ${R.streak}</span></div><section class="panel center"><h2>${g[1]}</h2><div class="progress"><span style="width:${R.i/R.qs.length*100}%"></span></div><p class="muted">${R.lv?`<span class="tag">🎚️ Cấp ${R.lv[R.i]+1}/${R.nlv}</span> `:''}${R.i+1}/${R.qs.length} • ⭐ ${R.score}</p>${content}<div class="actBar"><div class="feedback" id="reviewFeedback" aria-live="polite"></div><button id="reviewNext" class="btn primary hidden" onclick="reviewNext()">Tiếp theo ➜</button></div></section>`}
 function reviewRender(){R.done=false;R.att=0;R.retry=null;let q=R.qs[R.i],m=CM();if(!q){reviewFinish();return}let opts=(w)=>shuffle([w,...shuffle(allWords.filter(x=>x.word!==w.word)).slice(0,3)]);let buttons=(a,fn)=>`<div class="choiceGrid">${a.map((x,i)=>`<button class="btn reviewAnswer" onclick="${fn(i)}">${x}</button>`).join('')}</div>`;
 if(m==='listen'||m==='read'){R.options=m==='read'?shuffle([q,...similar(q)]):opts(q);reviewShell((m==='listen'?`<button class="btn primary" onclick="speak(R.qs[R.i].sentence||R.qs[R.i].word)">🔊 Listen</button> <button class="btn secondary" onclick="speak(R.qs[R.i].sentence||R.qs[R.i].word,0.55)">🐢 Nghe chậm</button><h3>Listen and choose.<small>Nghe rồi chọn hình đúng</small></h3>`:reviewPic(q)+'<h3>Look and choose the word.<small>Nhìn tranh, chọn từ viết đúng</small></h3>')+buttons(R.options.map(w=>m==='listen'?reviewPic(w):`<span style="font-size:30px">${w.word}</span>`),i=>`reviewChoice(${i})`));if(m==='listen')setTimeout(()=>speak(q.sentence||q.word),300);}
 else if(m==='letter'){let idx=[...q.word].map((c,i)=>i).filter(i=>q.word[i]===q.word[i].toLowerCase());let pos=rand(idx);R.answer=q.word[pos];R.options=shuffle([R.answer,...shuffle('abcdefghiklmnoprstuw'.split('').filter(c=>c!==R.answer)).slice(0,3)]);reviewShell(reviewPic(q)+`<div class="question">${q.word.slice(0,pos)} _ ${q.word.slice(pos+1)}<small>Chọn chữ cái còn thiếu</small></div>`+buttons(R.options.map(c=>`<span style="font-size:40px">${c}</span>`),i=>`reviewTextChoice(${i})`));}
@@ -783,7 +818,7 @@ else if(m==='write'){R.answer=q.word;reviewShell(reviewPic(q)+`<h3>Write the wor
 else if(m==='sentence'){R.answer=q.item.word;reviewShell(reviewPic(q.item)+`<div class="question">${q.s.replace(new RegExp('\\b'+q.item.word+'\\b'),'_____')}<small>Viết từ còn thiếu vào câu</small></div><div class="inputLine"><input class="answerInput" id="reviewInput" inputmode="none" autocapitalize="off" autocomplete="off" spellcheck="false" onkeydown="if(event.key==='Enter')reviewCheckInput()"><button class="btn primary reviewAnswer" onclick="reviewCheckInput()">Check</button></div>`+kbHTML());R.retry=()=>{const i=document.getElementById('reviewInput');i.value=''}}
 else if(m==='truth'){let yes=Math.random()<.5;let shown=yes?q.item:rand(allWords.filter(w=>w.word!==q.item.word));R.truth=yes;reviewShell(reviewPic(shown)+`<div class="question">${q.s}<small>Câu này có đúng với tranh không?</small></div><div class="ctaRow" style="justify-content:center"><button class="btn green reviewAnswer" onclick="reviewResult(R.truth,'True / Đúng')">✔ True</button><button class="btn pink reviewAnswer" onclick="reviewResult(!R.truth,'False / Sai')">✘ False</button></div>`)}
 else if(m==='spell'||m==='order'){R.answer=m==='spell'?q.word:q.s;R.sep=m==='spell'?'':' ';R.tiles=shuffle(R.answer.split(R.sep).map((t,i)=>({t,i})));R.picked=[];reviewShell(reviewPic(m==='spell'?q:q.item)+`<h3>${m==='spell'?'Put the letters in order.<small>Xếp chữ cái thành từ đúng</small>':'Put the words in order.<small>Xếp các từ thành câu đúng</small>'}</h3><div class="dropArea" id="reviewDrop"></div><div class="bank" id="reviewBank" style="margin:14px 0"></div><button class="btn reviewAnswer" onclick="R.picked=[];reviewPaint()">↺ Làm lại</button> <button class="btn primary reviewAnswer" onclick="reviewCheckTiles()">Check</button>`);R.retry=()=>{R.picked=[];reviewPaint()};reviewPaint()}
-else if(m==='memory'){R.cards=shuffle(q.flatMap(w=>[{w,kind:'pic'},{w,kind:'word'}]));R.open=[];R.found=[];R.busy=false;R.moves=0;reviewShell(`<h3>Find the matching picture and word!<small>Lật thẻ tìm hình và chữ đi cùng nhau</small></h3><p id="memoryMoves">Lượt lật: 0</p><div id="memoryBoard" class="memoryBoard"></div>`);reviewPaintMemory()}
+else if(m==='memory'){R.cards=shuffle(q.flatMap(w=>[{w,kind:'pic'},{w,kind:'word'}]));R.open=[];R.found=[];R.busy=false;R.moves=0;reviewShell(`<h3>Find the matching picture and word!<small>Lật thẻ tìm hình và chữ đi cùng nhau</small></h3><p><span class="tag">🃏 ${q.length*2} thẻ</span> <span id="memoryMoves">Lượt lật: 0</span></p><div id="memoryBoard" class="memoryBoard"></div>`);reviewPaintMemory()}
 else if(PUZ[m]){const P=PUZ[m];reviewShell(`<h3>${P.t}<small>${P.v}</small></h3><div id="puz"></div>`);mountPuzzle(m,document.getElementById('puz'),m==='tick'?tickItems(q):q,()=>reviewResult(true,''),()=>{tone(false);R.streak=0;let fb=document.getElementById('reviewFeedback');fb.className='feedback bad';fb.textContent='Chưa đúng, bé thử lại nhé!';setTimeout(()=>{if(fb.textContent.startsWith('Chưa'))fb.textContent=''},900)})}
 else if(m==='drag'){reviewShell(`<h3>Drag the words to the pictures.<small>Kéo chữ dán vào đúng tranh (hoặc chạm chữ rồi chạm tranh)</small></h3><div id="dragRoot">${dragGameHTML(q)}</div>`);initDrag(document.getElementById('dragRoot'),()=>reviewResult(true,''),()=>{tone(false);R.streak=0;let fb=document.getElementById('reviewFeedback');fb.className='feedback bad';fb.textContent='Chưa đúng, bé thử lại nhé!';setTimeout(()=>{if(fb.textContent.startsWith('Chưa'))fb.textContent=''},900)})}
 else if(m==='listenMatch'){R.matchOrder=shuffle(q);R.matched=[];R.selected=-1;reviewShell(`<h3>Listen and match.<small>Bấm số để nghe, rồi bấm vào hình đúng</small></h3><div class="pairs"><div id="reviewSounds" class="listCol"></div><div id="reviewPics" class="listCol"></div></div>`);reviewPaintMatch()}}
@@ -793,7 +828,7 @@ function reviewCheckInput(){if(R.done)return;let input=document.getElementById('
 function reviewPaint(){document.getElementById('reviewDrop').innerHTML=R.picked.map(i=>`<button class="chip reviewAnswer" onclick="reviewTile(${i},true)">${R.tiles.find(x=>x.i===i).t}</button>`).join('')||'Chạm vào các ô chữ';document.getElementById('reviewBank').innerHTML=R.tiles.map(x=>`<button class="chip reviewAnswer" ${R.picked.includes(x.i)?'disabled':''} onclick="reviewTile(${x.i},false)">${x.t}</button>`).join('')}
 function reviewTile(i,remove){if(R.done)return;R.picked=remove?R.picked.filter(x=>x!==i):[...R.picked,i];reviewPaint()}
 function reviewCheckTiles(){if(R.done||R.picked.length!==R.tiles.length)return;reviewResult(R.picked.map(i=>R.tiles.find(x=>x.i===i).t).join(R.sep)===R.answer,R.answer)}
-function reviewPaintMemory(){document.getElementById('memoryMoves').textContent='Lượt lật: '+R.moves;document.getElementById('memoryBoard').innerHTML=R.cards.map((c,i)=>`<button class="memoryCard" id="mc${i}" onclick="reviewFlip(${i})" aria-label="Thẻ ${i+1}"><span class="mcIn"><span class="mcF mcBack">❔</span><span class="mcF mcFront">${c.kind==='pic'?reviewPic(c.w):`<strong>${c.w.word}</strong>`}</span></span></button>`).join('')}
+function reviewPaintMemory(){document.getElementById('memoryMoves').textContent='Lượt lật: '+R.moves;const mb=document.getElementById('memoryBoard');mb.style.gridTemplateColumns=`repeat(${R.cards.length<=4?2:4},minmax(0,1fr))`;mb.style.maxWidth=R.cards.length<=4?'380px':'640px';mb.innerHTML=R.cards.map((c,i)=>`<button class="memoryCard" id="mc${i}" onclick="reviewFlip(${i})" aria-label="Thẻ ${i+1}"><span class="mcIn"><span class="mcF mcBack">❔</span><span class="mcF mcFront">${c.kind==='pic'?reviewPic(c.w):`<strong>${c.w.word}</strong>`}</span></span></button>`).join('')}
 function memEl(i){return document.getElementById('mc'+i)}
 function reviewFlip(i){if(R.done||R.busy||R.found.includes(i)||R.open.includes(i))return;R.open.push(i);memEl(i).classList.add('flipped');memEl(i).setAttribute('aria-label',R.cards[i].kind==='pic'?'Hình '+R.cards[i].w.word:R.cards[i].w.word);speak(R.cards[i].w.word);if(R.open.length!==2)return;R.moves++;document.getElementById('memoryMoves').textContent='Lượt lật: '+R.moves;let [a,b]=R.open,c=R.cards[a],d=R.cards[b];
  if(c.w.word===d.w.word&&c.kind!==d.kind){R.found.push(a,b);R.open=[];setTimeout(()=>{[a,b].forEach(k=>{const e=memEl(k);if(e){e.classList.add('found');e.disabled=true}});tone(true)},450);if(R.found.length===R.cards.length)setTimeout(()=>reviewResult(true,''),900)}
@@ -803,11 +838,15 @@ function reviewMatch(i){if(R.done||R.selected<0)return;let w=R.matchOrder[i];if(
 function reviewResult(ok,correct,btn){if(R.done)return;const m=CM();let fb=document.getElementById('reviewFeedback');
  if(!ok){R.att=(R.att||0)+1;R.streak=0;tone(false);if(m!=='truth'&&R.att<3){fb.className='feedback bad';fb.textContent='Chưa đúng, bé thử lại nhé!';if(btn){btn.disabled=true;btn.classList.add('badCard')}if(R.retry)R.retry();return}}
  R.done=true;document.querySelectorAll('.reviewAnswer').forEach(b=>b.disabled=true);const first=ok&&!R.att;
- if(first){R.score++;R.streak++;state.stars++;state.coins+=R.streak%3===0?3:1;state.happy=clamp(state.happy+3,0,100);tone(true);confettiBurst()}else if(ok){tone(true)}
+ if(first){R.score++;R.streak++;state.stars++;state.coins+=R.streak%3===0?3:1;state.happy=clamp(state.happy+3,0,100);sfxWin();confettiBurst()}else if(ok){sfxWin()}
  if(R.log)R.log.push({m,ok:first});saveState();updateStats();
  fb.className='feedback '+(ok?'ok':'bad');fb.textContent=first?'⭐ '+praise():ok?'Đúng rồi! 👍':(m==='truth'?'Đáp án: '+(R.truth?'True – Đúng':'False – Sai'):'Đáp án: '+correct);document.getElementById('reviewNext').classList.remove('hidden')}
-function reviewNext(){if(!R.done)return;R.i++;reviewRender()}
-function reviewFinish(){if(R.modes){const sc=R.score;state.best.exam=Math.max(state.best.exam||0,sc);let reward=sc>=5?rand(chestRewards):'';if(reward)state.rewards.push(reward);state.happy=clamp(state.happy+6,0,100);saveState();updateStats();
+function reviewNext(){if(!R.done)return;R.i++;
+ if(R.lv&&R.i<R.qs.length&&R.lv[R.i]>R.lv[R.i-1]){const L=R.lv[R.i]+1,grp=GROUP_MODES.includes(R.mode),cnt=grp?R.qs[R.i].length:R.lv.filter(x=>x===R.lv[R.i]).length;
+  state.best['lv-'+R.mode]=Math.max(state.best['lv-'+R.mode]||1,L);saveState();
+  app.innerHTML=`<section class="panel center"><div style="font-size:90px;line-height:1.1">🚀</div><h2>Lên cấp ${L}! 🎉</h2><p class="sub">${praise()} Cấp ${L}/${R.nlv} có <b>${R.mode==='memory'?cnt*2+' thẻ':cnt+(grp?' từ':' câu')}</b> – nhiều hơn một chút nhé!</p><button class="btn primary" style="font-size:22px" onclick="reviewRender()">Chơi cấp ${L} ➜</button></section>`;sfxWin();confettiBurst();return}
+ reviewRender()}
+function reviewFinish(){if(R.lv){state.best['lv-'+R.mode]=Math.max(state.best['lv-'+R.mode]||1,R.nlv)}if(R.modes){const sc=R.score;state.best.exam=Math.max(state.best.exam||0,sc);let reward=sc>=5?rand(chestRewards):'';if(reward)state.rewards.push(reward);state.happy=clamp(state.happy+6,0,100);saveState();updateStats();
  app.innerHTML=`<section class="panel center"><h2>📝 Kết quả thi thử</h2><div class="bigTitle" style="font-size:64px">${sc}/10</div><p class="sub">${state.name?state.name+' ':''}${sc===10?'không sai câu nào. Xuất sắc!':sc>=8?'rất giỏi! Ôn thêm chút nữa là được 10.':'cố lên nhé! Luyện thêm các phần có dấu ✘.'}</p><div style="max-width:480px;margin:auto;text-align:left">${R.log.map((r,i)=>`<div class="tag" style="display:flex;margin:6px 0"><b style="color:${r.ok?'#1f9f55':'#e04949'}">${r.ok?'✔':'✘'}</b> Câu ${i+1}: ${reviewGames.find(g=>g[0]===r.m)[1]}</div>`).join('')}</div>${reward?`<h3>🎁 Lucky nhận ${reward}</h3>`:''}<div class="ctaRow" style="justify-content:center"><button class="btn primary" onclick="reviewExam()">Thi lại</button><button class="btn secondary" onclick="reviewHome()">Ôn tổng hợp</button><button class="btn" onclick="hero()">Trang chủ</button></div></section>`;confettiBurst();return}let stars=R.score===R.qs.length?3:R.score>=Math.ceil(R.qs.length*.7)?2:R.score?1:0;state.best['review-'+R.mode]=Math.max(state.best['review-'+R.mode]||0,stars);let reward=stars?rand(chestRewards):'';if(reward)state.rewards.push(reward);saveState();updateStats();app.innerHTML=`<section class="panel center"><h2>🏆 Well done!</h2><div class="starRow">${'⭐'.repeat(stars)}${'☆'.repeat(3-stars)}</div><p>Hoàn thành đúng ${R.score}/${R.qs.length} ${['memory','listenMatch','drag','wsgrid','wschain','tick','cross'].includes(R.mode)?'chặng':'câu'}.</p>${reward?`<h3>🎁 Lucky nhận ${reward}</h3>`:''}<div class="ctaRow" style="justify-content:center"><button class="btn primary" onclick="reviewStart(R.mode,R.full)">Chơi lại</button><button class="btn secondary" onclick="reviewHome()">Chọn trò khác</button><button class="btn" onclick="hero()">Trang chủ</button></div></section>`;confettiBurst()}
 
 const app=document.getElementById('app');
@@ -815,6 +854,7 @@ const app=document.getElementById('app');
 let _nav=false;
 function pushView(v,a){
   document.getElementById('backFab').classList.toggle('hidden',v==='home');
+  document.body.classList.toggle('inGame',v!=='home');
   if(_nav) return;
   const st={v,a};
   try{
