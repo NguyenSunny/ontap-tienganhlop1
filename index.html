@@ -211,6 +211,22 @@
   .memoryBoard{gap:8px!important}
   .sayLine{margin-bottom:6px}
 }
+.dragPics{display:flex!important;flex-wrap:wrap;justify-content:center;grid-template-columns:none!important}
+.dropPic{width:clamp(128px,22vw,172px)}
+.tickGrid{display:flex!important;flex-wrap:wrap;justify-content:center}
+.tickItem{width:min(360px,100%)}
+.letterWord{display:flex;justify-content:center;align-items:flex-end;gap:6px;flex-wrap:wrap;font-size:clamp(40px,10vw,60px)!important;letter-spacing:2px}
+.letterWord>small{flex-basis:100%;text-align:center}
+.lgap{display:inline-grid;place-items:center;min-width:.8em;height:1.1em;border:4px dashed #ff93ba;border-radius:14px;color:#ff5e8f;background:#fff4f8}
+.lgap.cur{border-style:solid;border-color:#4fa4e5;background:#eaf6ff;animation:blinkG 1s infinite alternate}
+@keyframes blinkG{to{background:#fff}}
+.lgap.filled{border:4px solid #48c77f;background:#dcffe8;color:#1f9f55;animation:none}
+.lkeys{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:10px 0}
+.lkeys .chip{min-width:66px;min-height:66px;font-size:36px}
+.bigWord{display:flex;justify-content:center;gap:4px;margin:12px auto 4px;padding:10px 22px;border-radius:24px;background:#fffbe6;border:4px solid #ffd35a;width:max-content;max-width:100%;animation:popW .5s ease}
+.bigWord span{font-size:clamp(44px,12vw,72px);font-weight:1000;color:#17375e;line-height:1.1}
+.bigWord span.hl{color:#ff5e8f}
+@keyframes popW{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.1)}100%{transform:scale(1);opacity:1}}
 </style>
 </head>
 <body>
@@ -490,7 +506,7 @@ function buildRounds(index,gameIndex){
   switch(gameIndex){
     case 0: return Array.from({length:5},()=>{ const answer=rand(pool); const choices=shuffle([answer,...shuffle(pool.filter(x=>x.word!==answer.word)).slice(0,3)]); return {type:'listen', answer, choices}; });
     case 1: return [{type:'match', pairs:shuffle(pool).slice(0,4)}];
-    case 2: return Array.from({length:5},()=>{ const item=rand(pool); const idx=[...item.word].map((c,i)=>i).filter(i=>item.word[i]===item.word[i].toLowerCase()); const pos=rand(idx); const missing=item.word[pos]; const choices=shuffle([missing, ...shuffle('abcdefghiklmnoprstuw'.split('').filter(x=>x!==missing)).slice(0,3)]); return {type:'missing', item, pos, missing, choices};});
+    case 2: return [1,1,2,2,3].map(k=>({type:'missing', item:rand(pool), k}));
     case 3: return Array.from({length:5},()=>{ const item=rand(pool); let letters=item.word.split(''); let shuffled=shuffle(letters); if(shuffled.join('')===item.word) shuffled=shuffle(letters); return {type:'unscramble', item, shuffled};});
     case 4: return buildSentenceQuestions(index,5);
     case 5: return buildTrueFalseQuestions(index,5);
@@ -547,11 +563,11 @@ function renderQuestion(){
     `, '🔗 Ghép từ với hình');
   }
   else if(q.type==='missing'){
-    renderShell(`
-      <div class="center">${choiceCard(q.item,'',true)}</div>
-      <div class="question">${q.item.word.slice(0,q.pos)} _ ${q.item.word.slice(q.pos+1)}<small>Chọn chữ cái còn thiếu</small></div>
-      <div class="choiceGrid">${q.choices.map(c=>`<button class="choiceCard" onclick="checkChoice(this, ${String(c===q.missing)}, '${q.missing}')"><b style="font-size:64px;line-height:1.2;margin:0">${c}</b></button>`).join('')}</div>
-    `, '🔤 Điền chữ còn thiếu');
+    const L=lettersHTML(q.item,q.k);
+    renderShell(`<div class="center">${choiceCard(q.item,'',true)}</div>${L.html}`, '🔤 Điền chữ còn thiếu');
+    initLetters(q.item,L.gaps,
+      ()=>{ if(attempts===0){ rewardCorrect(); showFeedback(true,`${praise()} +1⭐ +1🪙`); } else { sfxWin(); confettiBurst(); showFeedback(true,'Đúng rồi! 👍'); } },
+      b=>{ attempts++; b.disabled=true; rewardWrong(); if(attempts>=3){ showWholeWord(q.item,L.gaps); disableChoices(); showFeedback(false,`Đáp án là: ${q.item.word}`); } else softFeedback('Chưa đúng, bé thử lại nhé!'); });
   }
   else if(q.type==='unscramble'){
     tileBank = q.shuffled.map((t,j)=>({t,j}));
@@ -692,6 +708,16 @@ const allWords=units.flatMap((u,unit)=>u.words.map(w=>({...w,unit})));
 const reviewSentences=units.flatMap((u,unit)=>u.patterns.map(s=>({s,item:allWords.filter(w=>w.unit===unit&&new RegExp('\\b'+w.word+'\\b','i').test(s)).sort((a,b)=>Number(a.word==='red')-Number(b.word==='red'))[0]}))).filter(q=>q.item);
 const reviewGames=[['listen','🎧 Nghe và chọn hình','Nghe từ rồi chọn tranh'],['listenMatch','🎵 Nghe và ghép hình','Nghe từng số rồi tìm tranh'],['read','🔎 Tìm từ đúng','Nhìn tranh và chọn từ'],['truth','🕵️ Thám tử đúng sai','Đọc câu và kiểm tra tranh'],['memory','🃏 Lật thẻ trí nhớ','Ghép thẻ hình với thẻ chữ'],['letter','🔤 Giải cứu chữ cái','Chọn chữ cái còn thiếu'],['spell','🚂 Xếp chữ thành từ','Chạm các chữ theo thứ tự'],['write','✏️ Viết từ','Gõ từ theo hình'],['sentence','🪄 Hoàn thành câu','Điền từ còn thiếu'],['order','🧱 Xếp câu','Sắp xếp từ thành câu'],['drag','🖐️ Kéo chữ vào hình','Kéo nhãn chữ dán vào tranh'],['wsgrid','🔍 Vòng chữ – bảng','Tìm và khoanh từ trong bảng chữ'],['wschain','🐛 Vòng chữ – chuỗi','Khoanh từ trong chuỗi chữ'],['tick','✅ Nghe và tích a/b','Nghe rồi tích tranh đúng'],['cross','🧩 Ô chữ theo hình','Nhìn tranh, điền ô chữ']];
 let R={};
+// Điền chữ cái còn thiếu: k ô trống, bé điền lần lượt; xong thì hiện cả từ to + đọc từ
+function lettersHTML(w,k){const idx=[...w.word].map((c,i)=>i).filter(i=>w.word[i]===w.word[i].toLowerCase());k=Math.max(1,Math.min(k,w.word.length-1,idx.length));
+ const gaps=shuffle(idx).slice(0,k).sort((a,b)=>a-b),need=[...new Set(gaps.map(i=>w.word[i]))];
+ const opts=shuffle([...need,...shuffle('abcdefghiklmnoprstuw'.split('').filter(c=>!need.includes(c))).slice(0,Math.max(2,6-need.length))]);
+ return{gaps,html:`<div class="question letterWord" id="lw">${[...w.word].map((c,i)=>gaps.includes(i)?`<span class="lgap" data-i="${i}">&nbsp;</span>`:`<span>${c}</span>`).join('')}<small>Điền ${k} chữ cái còn thiếu</small></div><div class="lkeys">${opts.map(c=>`<button class="chip" data-l="${c}">${c}</button>`).join('')}</div><div id="bigWord"></div>`}}
+function initLetters(w,gaps,onDone,onWrong){let gi=0;const mark=()=>{document.querySelectorAll('.lgap').forEach(e=>e.classList.remove('cur'));const e=document.querySelector(`.lgap[data-i="${gaps[gi]}"]`);if(e)e.classList.add('cur')};mark();
+ document.querySelectorAll('.lkeys .chip').forEach(b=>b.onclick=()=>{if(gi>=gaps.length||b.disabled)return;const i=gaps[gi];
+  if(b.dataset.l===w.word[i]){const e=document.querySelector(`.lgap[data-i="${i}"]`);e.textContent=w.word[i];e.classList.add('filled');e.classList.remove('cur');gi++;sfxGood();if(gi>=gaps.length){showWholeWord(w,gaps);onDone()}else mark()}
+  else{b.classList.remove('shake');void b.offsetWidth;b.classList.add('shake');onWrong(b)}})}
+function showWholeWord(w,gaps){const bw=document.getElementById('bigWord');if(!bw)return;bw.className='bigWord';bw.innerHTML=[...w.word].map((c,i)=>`<span class="${gaps.includes(i)?'hl':''}">${c}</span>`).join('');document.querySelectorAll('.lkeys').forEach(k=>k.style.display='none');try{bw.scrollIntoView({block:'center',behavior:'smooth'})}catch(e){}setTimeout(()=>speak(w.word),350)}
 // ======== TRÒ CHƠI MỚI: Vòng chữ (bảng / chuỗi), Nghe và tích a/b, Ô chữ theo hình ========
 const PAL=['#ff6f9d','#4fa4e5','#48c77f','#f4a533','#b281ff','#14b8a6'];
 const lw=w=>w.word.toLowerCase();
@@ -824,7 +850,8 @@ function reviewPic(w){return `<div class="iconTile" style="width:110px;height:11
 function reviewShell(content){let g=reviewGames.find(g=>g[0]===CM());if(R.modes)g=[g[0],'📝 Thi thử · '+g[1],g[2]];app.innerHTML=`<div class="toolbar"><button class="btn" onclick="reviewHome()">⬅ Ôn tổng hợp</button><span class="tag">🔥 Combo ${R.streak}</span></div><section class="panel center"><h2>${g[1]}</h2><div class="progress"><span style="width:${R.i/R.qs.length*100}%"></span></div><p class="muted">${R.lv?`<span class="tag">🎚️ Cấp ${R.lv[R.i]+1}/${R.nlv}</span> `:''}${R.i+1}/${R.qs.length} • ⭐ ${R.score}</p>${content}<div class="actBar"><div class="feedback" id="reviewFeedback" aria-live="polite"></div><button id="reviewNext" class="btn primary hidden" onclick="reviewNext()">Tiếp theo ➜</button></div></section>`}
 function reviewRender(){R.done=false;R.att=0;R.retry=null;let q=R.qs[R.i],m=CM();if(!q){reviewFinish();return}let opts=(w)=>shuffle([w,...shuffle(allWords.filter(x=>x.word!==w.word)).slice(0,3)]);let buttons=(a,fn)=>`<div class="choiceGrid">${a.map((x,i)=>`<button class="btn reviewAnswer" onclick="${fn(i)}">${x}</button>`).join('')}</div>`;
 if(m==='listen'||m==='read'){R.options=m==='read'?shuffle([q,...similar(q)]):opts(q);reviewShell((m==='listen'?`<button class="btn primary" onclick="speak(R.qs[R.i].sentence||R.qs[R.i].word)">🔊 Listen</button> <button class="btn secondary" onclick="speak(R.qs[R.i].sentence||R.qs[R.i].word,0.55)">🐢 Nghe chậm</button><h3>Listen and choose.<small>Nghe rồi chọn hình đúng</small></h3>`:reviewPic(q)+'<h3>Look and choose the word.<small>Nhìn tranh, chọn từ viết đúng</small></h3>')+buttons(R.options.map(w=>m==='listen'?reviewPic(w):`<span style="font-size:30px">${w.word}</span>`),i=>`reviewChoice(${i})`));if(m==='listen')setTimeout(()=>speak(q.sentence||q.word),300);}
-else if(m==='letter'){let idx=[...q.word].map((c,i)=>i).filter(i=>q.word[i]===q.word[i].toLowerCase());let pos=rand(idx);R.answer=q.word[pos];R.options=shuffle([R.answer,...shuffle('abcdefghiklmnoprstuw'.split('').filter(c=>c!==R.answer)).slice(0,3)]);reviewShell(reviewPic(q)+`<div class="question">${q.word.slice(0,pos)} _ ${q.word.slice(pos+1)}<small>Chọn chữ cái còn thiếu</small></div>`+buttons(R.options.map(c=>`<span style="font-size:40px">${c}</span>`),i=>`reviewTextChoice(${i})`));}
+else if(m==='letter'){const L=lettersHTML(q,(R.lv?R.lv[R.i]:0)+1);R.answer=q.word;reviewShell(reviewPic(q)+L.html);
+ initLetters(q,L.gaps,()=>reviewResult(true,q.word),b=>{reviewResult(false,q.word,b);if(R.done)showWholeWord(q,L.gaps)})}
 else if(m==='write'){R.answer=q.word;reviewShell(reviewPic(q)+`<h3>Write the word.<small>Nhìn tranh và viết từ (${q.word.length} chữ cái)</small></h3><div class="inputLine"><input class="answerInput" id="reviewInput" inputmode="none" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" onkeydown="if(event.key==='Enter')reviewCheckInput()"><button class="btn primary reviewAnswer" onclick="reviewCheckInput()">Check</button></div>`+kbHTML());R.retry=()=>{const i=document.getElementById('reviewInput');i.value=''}}
 else if(m==='sentence'){R.answer=q.item.word;reviewShell(reviewPic(q.item)+`<div class="question">${q.s.replace(new RegExp('\\b'+q.item.word+'\\b'),'_____')}<small>Viết từ còn thiếu vào câu</small></div><div class="inputLine"><input class="answerInput" id="reviewInput" inputmode="none" autocapitalize="off" autocomplete="off" spellcheck="false" onkeydown="if(event.key==='Enter')reviewCheckInput()"><button class="btn primary reviewAnswer" onclick="reviewCheckInput()">Check</button></div>`+kbHTML());R.retry=()=>{const i=document.getElementById('reviewInput');i.value=''}}
 else if(m==='truth'){let yes=Math.random()<.5;let shown=yes?q.item:rand(allWords.filter(w=>w.word!==q.item.word));R.truth=yes;reviewShell(reviewPic(shown)+`<div class="question">${q.s}<small>Câu này có đúng với tranh không?</small></div><div class="ctaRow" style="justify-content:center"><button class="btn green reviewAnswer" onclick="reviewResult(R.truth,'True / Đúng')">✔ True</button><button class="btn pink reviewAnswer" onclick="reviewResult(!R.truth,'False / Sai')">✘ False</button></div>`)}
@@ -896,6 +923,14 @@ window.addEventListener('popstate',e=>{
   const orig=window[fn];
   window[fn]=function(...args){ pushView(v,arg(args)); const r=orig.apply(this,args); window.scrollTo(0,0); return r; };
 });
+// Bé chạm vào nút có từ hoặc tranh nào thì đọc to từ đó (nhớ cả âm thanh lẫn hình ảnh)
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!app.contains(b))return;
+ if(b.closest('.memoryCard,.sticker,.vocabCard,.tickOpt,.lkeys,.kb,.xKeys,.toolbar,.ctaRow,.actBar,.sayLine,.tickHead')||b.matches('.btn.primary,.btn.secondary')||(b.getAttribute('onclick')||'').includes('speak'))return;
+ const t=b.innerText.trim().replace(/\s+/g,' ');let say=null;
+ const w=allWords.find(x=>x.word.toLowerCase()===t.toLowerCase());if(w)say=w.word;
+ else if(t&&t.split(' ').length<=4&&!/^[a-z]$/i.test(t)&&/^[A-Za-z',. ]+$/.test(t))say=t;
+ else{const im=b.querySelector('img');if(im){const x=allWords.find(x=>x.emoji.includes(im.getAttribute('src')));if(x)say=x.word}else{const x=allWords.find(x=>!x.emoji.startsWith('<')&&b.innerText.includes(x.emoji));if(x)say=x.word}}
+ if(say)setTimeout(()=>speak(say),120)},true);
 hero();
 </script>
 </body>
